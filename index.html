@@ -279,6 +279,11 @@
 .motion-on .rv{transition:none}
 .motion-on .rv.in{opacity:0}
 .motion-on .gal-item img{will-change:transform}
+.motion-progress{position:fixed;top:0;left:0;right:0;height:3px;background:#FE750E;transform:scaleX(0);transform-origin:left center;z-index:120;pointer-events:none}
+.hero{position:relative}
+.motion-glow{position:absolute;top:0;left:0;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(254,117,14,.13),transparent 65%);opacity:0;pointer-events:none;z-index:0}
+.hero>*{position:relative;z-index:1}
+.motion-top{position:fixed;right:22px;bottom:22px;width:48px;height:48px;border-radius:50%;border:1px solid var(--line-strong);background:var(--bg-soft);color:var(--text);font-size:19px;cursor:pointer;opacity:0;transform:scale(.7) translateY(14px);pointer-events:none;z-index:110;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 </style>
 </head>
   <body>
@@ -692,6 +697,154 @@
         }
       });
     });
+  });
+})();
+
+/* ================= v2 additions (2026-12-15) ================= */
+(function () {
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || !window.Motion) return;
+  var M = window.Motion;
+  var animate = M.animate, inView = M.inView, scroll = M.scroll, stagger = M.stagger;
+  var springSoft = { type: 'spring', stiffness: 110, damping: 19, mass: 0.9 };
+  var fine = window.matchMedia('(pointer: fine)').matches;
+
+  /* 1. Scroll progress bar */
+  var bar = document.createElement('div');
+  bar.className = 'motion-progress';
+  document.body.appendChild(bar);
+  if (scroll) scroll(animate(bar, { scaleX: [0, 1] }, { ease: 'linear' }));
+
+  /* 2. Divider rules grow */
+  document.querySelectorAll('.rule').forEach(function (el) {
+    el.style.transformOrigin = 'left center';
+    inView(el, function () {
+      animate(el, { scaleX: [0, 1], opacity: [0.2, 1] },
+        { type: 'spring', stiffness: 60, damping: 20 });
+    }, { amount: 0.6 });
+  });
+
+  /* 3. Section numbers slide in */
+  document.querySelectorAll('.sec-head .sec-no').forEach(function (el) {
+    inView(el, function () {
+      animate(el, { opacity: [0, 1], x: [-18, 0] }, springSoft);
+    }, { amount: 0.8 });
+  });
+
+  if (fine) {
+    /* 4. Hero glow follows pointer */
+    var hero = document.querySelector('.hero');
+    if (hero) {
+      var glow = document.createElement('div');
+      glow.className = 'motion-glow';
+      hero.appendChild(glow);
+      hero.addEventListener('pointermove', function (e) {
+        var r = hero.getBoundingClientRect();
+        animate(glow, { x: e.clientX - r.left - 260, y: e.clientY - r.top - 260, opacity: 1 },
+          { type: 'spring', stiffness: 60, damping: 20, mass: 0.6 });
+      });
+      hero.addEventListener('pointerleave', function () {
+        animate(glow, { opacity: 0 }, { duration: 0.4 });
+      });
+    }
+
+    /* 5. Hero image tilt */
+    var heroImg = document.querySelector('.hero-img');
+    var heroPic = heroImg && heroImg.querySelector('img');
+    if (heroImg && heroPic) {
+      heroImg.addEventListener('pointermove', function (e) {
+        var r = heroImg.getBoundingClientRect();
+        var px = (e.clientX - r.left) / r.width - 0.5;
+        var py = (e.clientY - r.top) / r.height - 0.5;
+        animate(heroPic, { rotateY: px * 5, rotateX: py * -5, scale: 1.025 },
+          { type: 'spring', stiffness: 120, damping: 18 });
+      });
+      heroImg.addEventListener('pointerleave', function () {
+        animate(heroPic, { rotateY: 0, rotateX: 0, scale: 1 },
+          { type: 'spring', stiffness: 90, damping: 16 });
+      });
+    }
+
+    /* 6. Magnetic primary button */
+    document.querySelectorAll('.btn.primary').forEach(function (btn) {
+      btn.addEventListener('pointermove', function (e) {
+        var r = btn.getBoundingClientRect();
+        animate(btn, {
+          x: (e.clientX - r.left - r.width / 2) * 0.22,
+          y: (e.clientY - r.top - r.height / 2) * 0.32
+        }, { type: 'spring', stiffness: 180, damping: 16 });
+      });
+      btn.addEventListener('pointerleave', function () {
+        animate(btn, { x: 0, y: 0, scale: 1 }, { type: 'spring', stiffness: 140, damping: 14 });
+      });
+    });
+  }
+
+  /* 7. Lightbox open + prev/next slide */
+  var lb = document.getElementById('lightbox');
+  if (lb) {
+    var fig = lb.querySelector('figure');
+    new MutationObserver(function () {
+      if (lb.classList.contains('open') && fig) {
+        animate(fig, { opacity: [0, 1], scale: [0.93, 1], y: [16, 0] },
+          { type: 'spring', stiffness: 130, damping: 19 });
+      }
+    }).observe(lb, { attributes: true, attributeFilter: ['class'] });
+    [['lbPrev', -1], ['lbNext', 1]].forEach(function (pair) {
+      var b = document.getElementById(pair[0]);
+      if (b && fig) b.addEventListener('click', function () {
+        animate(fig, { opacity: [0.25, 1], x: [pair[1] * 34, 0] },
+          { type: 'spring', stiffness: 150, damping: 20 });
+      });
+    });
+  }
+
+  /* 8. Mode tabs slide by direction */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  var lastTab = 0;
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener('click', function () {
+      var dir = i >= lastTab ? 1 : -1;
+      lastTab = i;
+      requestAnimationFrame(function () {
+        var panel = document.querySelector('[role="tabpanel"]:not([hidden])');
+        if (!panel) return;
+        var kids = panel.querySelectorAll('.mode-copy, .shot');
+        if (kids.length) animate(kids, { opacity: [0, 1], x: [dir * 30, 0] },
+          Object.assign({}, springSoft, { delay: stagger(0.05) }));
+      });
+    });
+  });
+
+  /* 9. Demo cards pop on redraw */
+  var grid = document.getElementById('demo-grid');
+  if (grid) {
+    new MutationObserver(function () {
+      var cards = grid.querySelectorAll('button');
+      if (cards.length) animate(cards, { opacity: [0, 1], scale: [0.9, 1], y: [10, 0] },
+        { type: 'spring', stiffness: 220, damping: 20, delay: stagger(0.035) });
+    }).observe(grid, { childList: true });
+  }
+
+  /* 10. Back to top */
+  var top = document.createElement('button');
+  top.className = 'motion-top';
+  top.type = 'button';
+  top.setAttribute('aria-label', '回到顶部');
+  top.textContent = '↑';
+  document.body.appendChild(top);
+  var topShown = false;
+  window.addEventListener('scroll', function () {
+    var show = window.scrollY > 1400;
+    if (show === topShown) return;
+    topShown = show;
+    animate(top, show
+      ? { opacity: 1, scale: 1, y: 0, pointerEvents: 'auto' }
+      : { opacity: 0, scale: 0.7, y: 14, pointerEvents: 'none' },
+      { type: 'spring', stiffness: 240, damping: 20 });
+  }, { passive: true });
+  top.addEventListener('click', function () {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 })();
 
